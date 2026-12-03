@@ -44,7 +44,8 @@ The API building blocks support the resources and operations listed in <<tldr>>.
 |Contingencies |`/contingencies` |GET |n/a |`application/json` |<<fetch_contingencies>>
 |Contingency |`/contingencies/{contingencyID}` |GET |n/a |`application/json` or `application/x-yaml` |<<get_contingency_schema>>
 |Jobs |`/jobs` |GET |n/a |`application/json` |<<list_jobs>>
-|Job |`/jobs/{jobID}` |GET |n/a |`application/json` |<<get_job_status>>
+.2+|Job .2+|`/jobs/{jobID}` |GET |n/a |`application/json` |<<get_job_status>>
+|DELETE |n/a |`application/json` |<<delete_job>>
 |Job results |`/jobs/{jobID}/results` |GET |n/a |`application/geo+json` |<<get_job_results>>
 
 !===
@@ -142,7 +143,7 @@ Requirements classes can support options and parsing the API definition may be u
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/modes",
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/intermediate-waypoints",
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/spatial-constraints",
-    "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/time",
+    "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/temporal-constraints",
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/actions",
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/contingencies",
     "http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/conf/attributes",
@@ -273,8 +274,15 @@ This requirements class only specifies requirements for the synchronous executio
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/core/error*
-^|A |If the request does not conform to the requirements `/req/core/compute-route-op` or `/req/mode/input` (e.g., the route definition is not schema valid, the waypoints coordinates are invalid, or the mode value is invalid) a response with status code `400` SHALL be returned.
+^|A |If the request does not conform to the requirements `/req/core/compute-route-op` or `/req/modes/input` (e.g., the route definition is not schema valid, the waypoints coordinates are invalid, or the mode value is invalid) a response with status code `400` SHALL be returned.
 ^|B |If the request is valid, but the server is not able to process the request (e.g., the server has insufficient route network data for the request), a response with status code `422` SHALL be returned.
+|===
+
+[[req_core_error-body]]
+[width="90%",cols="2,6a"]
+|===
+^|*Requirement {counter:req-id}* |*/req/core/error-body*
+^|A |A response with an HTTP status code that reports an error (`4xx` or `5xx`) SHALL have a content type of `application/problem+json` and SHALL contain a problem details document according to <<rfc9457,RFC 9457>>, unless a requirement of another requirements class mandates a different body for a specific error.
 |===
 
 [[example_route_definition]]
@@ -791,8 +799,8 @@ If the route is still in processing, the routing process is canceled.
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/manage-routes/delete-route-success*
-^|A |A successful execution of the operation SHALL be reported as a response with a HTTP status code `200` with a status document in the response body.
-^|B |The status document SHALL include at least the following properties:
+^|A |A successful execution of the operation SHALL be reported as a response with a HTTP status code `200` with a route deletion acknowledgement in the response body.
+^|B |The route deletion acknowledgement SHALL include at least the following properties:
 ** `routeID`: a unique identifier for the route
 ** `type`: SHALL be "route"
 ** `status`: SHALL be "dismissed"
@@ -810,8 +818,8 @@ The behavior depends on the state of the route:
 [options="header"]
 |===
 |Situation |Behavior |Response
-|Calculation accepted or running |The server cancels the calculation, releases its resources, and dismisses the job. |200 OK with status document (application/json)
-|Calculation complete (route exists) |The server deletes the stored route. |200 OK with status document (application/json)
+|Calculation accepted or running |The server cancels the calculation, releases its resources, and dismisses the job. |200 OK with route deletion acknowledgement (application/json)
+|Calculation complete (route exists) |The server deletes the stored route. |200 OK with route deletion acknowledgement (application/json)
 |Route does not exist (unknown, already deleted, or expired) |Nothing to delete. |404 Not Found with problem details (RFC 9457)
 |Unexpected server failure |The server encounters an unexpected error. |500 Internal Server Error with problem details (RFC 9457)
 |===
@@ -819,7 +827,7 @@ The behavior depends on the state of the route:
 After a successful DELETE, a GET request to `/routes/{routeID}` returns `404 Not Found`.
 A repeated DELETE on the same route returns `404 Not Found`.
 
-NOTE: Because the identifier of a job and of the route it produces are identical (see `/req/job-control/status`), a DELETE on `/routes/{routeID}` also dismisses the corresponding job and returns the status document with `status` set to "dismissed" while the computation was still in progress. Cancellation is therefore expressed on the route resource even though the job resources are specified by the 'Job Control' requirements class.
+NOTE: The response body is always the route deletion acknowledgement, so this operation does not depend on the 'Job Control' requirements class: a server that implements only 'Manage routes' returns this acknowledgement without any job resources. If the server also implements 'Job Control', the identifier of a job and of the route it produces are identical (see `/req/job-control/status` E), so a DELETE on `/routes/{routeID}` also dismisses the corresponding job while the computation is still in progress. The response body remains the route deletion acknowledgement; the dismissed job is observable at `GET /jobs/{jobID}`.
 
 [[example_delete_route]]
 .Example: DELETE request for a running calculation
@@ -934,10 +942,10 @@ Modes is a restriction based on the route operation or type of transport desired
 |Dependency |<<rc_core>>
 |===
 
-[[req_mode_input]]
+[[req_modes_input]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/mode/input*
+^|*Requirement {counter:req-id}* |*/req/modes/input*
 ^|A |The server SHALL support a member at the JSON Pointer `/inputs/mode` in the route definition in a HTTP POST request to the path `/routes` based on the following schema:
 
 [source,YAML]
@@ -1107,10 +1115,10 @@ items:
 ----
 |===
 
-[[rec_mode_domain-names]]
+[[rec_modes_domain-names]]
 [width="90%",cols="2,6a"]
 |===
-^|*Recommendation {counter:rec-id}* |*/rec/core/domain-names*
+^|*Recommendation {counter:rec-id}* |*/rec/modes/domain-names*
 ^|A |The domain names SHOULD be selected from the following list:
 
 * **Ground Domain**
@@ -1423,10 +1431,10 @@ items:
 ----
 |===
 
-[[rec_action_names]]
+[[rec_actions_action-names]]
 [width="90%",cols="2,6a"]
 |===
-^|*Recommendation {counter:rec-id}* |*/rec/core/action-names*
+^|*Recommendation {counter:rec-id}* |*/rec/actions/action-names*
 ^|A |The action names SHOULD be selected from the <<action_names_table>>.
 |===
 
@@ -2117,7 +2125,7 @@ For example, if `surface`, `segType`, `segDur`, `risk`, and `segEnergy` are decl
       },
       {
         "attributeId": "segType",
-        "value": "turn"
+        "value": "turn left"
       },
       {
         "attributeId": "segDur",
@@ -2387,7 +2395,7 @@ This requirement enables the API request to specify one or more polygons describ
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/spatial-constraints/input*
-^|A |The server SHALL support a member at the JSON Pointer `/inputs/spatialConstraints` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a GeoJSON MultiPolygon, wrapped into a "value" member):
+^|A |The server SHALL support a member at the JSON Pointer `/inputs/spatialConstraint` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a GeoJSON MultiPolygon, wrapped into a "value" member):
 
 [source,YAML]
 ----
@@ -2446,7 +2454,7 @@ in Washington, D.C, that avoids an rectangular area that includes parts of Georg
         ]
       }
     },
-    "spatialConstraints": {
+    "spatialConstraint": {
       "value": {
         "type": "MultiPolygon",
         "coordinates": [
@@ -2489,7 +2497,7 @@ in Washington, D.C, that avoids an rectangular area that includes parts of Georg
 ^|A |The computed route SHALL not pass through the polygons identified as spatial constraints.
 |===
 
-[[rc_time]]
+[[rc_temporal-constraints]]
 === Requirements Class "Temporal constraints"
 
 This requirement enable the API request to specify the time of departure or arrival. The default value is an immediate departure.
@@ -2497,15 +2505,15 @@ This requirement enable the API request to specify the time of departure or arri
 [cols="1,4",width="90%"]
 |===
 2+|*Requirements Class*
-2+|http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/req/temporal_constraint
+2+|http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/req/temporal-constraints
 |Target type |Web API
 |Dependency |<<rc_core>>
 |===
 
-[[req_temporal_constraint_input]]
+[[req_temporal-constraints_input]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/temporal_constraint/input*
+^|*Requirement {counter:req-id}* |*/req/temporal-constraints/input*
 ^|A |The server SHALL support a member at the JSON Pointer `/inputs/temporalConstraint` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a time constraint object):
 
 [source,YAML]
@@ -2589,10 +2597,10 @@ in Washington, D.C, that arrives at 6pm local time on February 24th, 2022.
 ----
 =================
 
-[[req_temporal_constraint_success]]
+[[req_temporal-constraints_success]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/temporal_constraint/success*
+^|*Requirement {counter:req-id}* |*/req/temporal-constraints/success*
 ^|A |All temporal information in the route SHALL be based on the values in the temporalConstraint member.
 ^|B |The start and end of the route SHALL include the `timestamp` property.
 |===
@@ -2699,11 +2707,29 @@ This operation returns the status document of the route computation with identif
 ** `links`: an array of links that SHALL include a link with relation `self` to `/jobs/{jobID}` and, if `status` is "successful", a link with relation `results` to `/jobs/{jobID}/results`
 
 ^|D |The server SHALL respond with HTTP status code `404` with problem details (RFC 9457) if no job with that identifier exists.
-
 ^|E |The `jobID` of a job SHALL be identical to the `routeID` of the route produced by that job, so that the job and the route it produced are addressed by the same identifier.
+^|F |If a job has been dismissed (for example by a DELETE on `/routes/{routeID}` as described in `/req/manage-routes/delete-route-success`, or by a DELETE on `/jobs/{jobID}` as described in `/req/job-control/delete-job`), the server SHALL report the job with `status` set to "dismissed" in the status document, or SHALL respond with HTTP status code `404` with problem details (RFC 9457) if the job record is no longer available.
 |===
 
 NOTE: The identifier unification in row E means that a client holding the `Location` of a job can also address the produced route at `/routes/{routeID}` using the same value. This is what allows the asynchronous and synchronous results to be handled by the same client logic.
+
+[[delete_job]]
+===== Delete a job
+
+This operation cancels a route computation that is still in progress or dismisses a completed computation, addressing it through the job model.
+
+[[req_job-control_delete-job]]
+[width="90%",cols="2,6a"]
+|===
+^|*Requirement {counter:req-id}* |*/req/job-control/delete-job*
+^|A |The server SHALL support the HTTP DELETE operation at the path `/jobs/{jobID}` for each job listed at `/jobs`.
+^|B |If the job is still in processing, the server SHALL cancel the computation, release its resources and dismiss the job.
+^|C |A successful execution of the operation SHALL be reported with HTTP status code `200` and a status document as specified in `/req/job-control/status` with `status` set to "dismissed".
+^|D |The server SHALL respond with HTTP status code `404` with problem details (RFC 9457) if no job with that identifier exists.
+^|E |Deleting a job SHALL delete the route produced by the job, if the computation has completed and produced a route.
+|===
+
+NOTE: This operation provides cancellation for clients that use only the job model. Because the `jobID` and the `routeID` are identical (see `/req/job-control/status` E), deleting the job and deleting the route address the same computation. Deleting the job also deletes the route it produced (row E); deleting the route dismisses the job (see `/req/manage-routes/delete-route-success`). After either deletion, `GET /routes/{routeID}` and `GET /jobs/{jobID}/results` return `404`.
 
 [[example_route_status_accepted]]
 .Status document when calculation is in progress
@@ -2858,9 +2884,9 @@ The alignment does **not** cover the following aspects:
 
 A server that implements this Standard may therefore be understood as exposing a job model that is *read-compatible* with OGC API - Processes clients, without claiming conformance to a Processes requirements class.
 
-[[rec_time_success]]
+[[rec_temporal-constraints_success]]
 [width="90%",cols="2,6a"]
 |===
-^|*Recommendation {counter:rec-id}* |*/rec/time/success*
+^|*Recommendation {counter:rec-id}* |*/rec/temporal-constraints/success*
 ^|A |The route SHOULD consider the expected traffic situation at the time specified in the temporalConstraint member.
 |===

@@ -14,7 +14,7 @@ This standard defines modular API building blocks to:
 * Manage routes on the server,
 * Support asynchronous execution of route computations.
 
-Route computation requests are designed to be compatible with <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>>: the request payload sent to `/routes` is also a valid process execution request, so the same payload can be submitted to a Routes API or to a generic Processes API. In that sense, OGC API - Routes can be considered a profile of OGC API - Processes for routing (see <<alignment-processes>>).
+Route computation requests are designed to be compatible with <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>>: the request body sent to `/routes` is envelope-compatible with a process execution request, so the same request body can also be submitted to a generic Processes API that exposes routing as a process. This compatibility concerns the request body only; the request endpoint is `/routes`, not a Processes execution endpoint, and this Standard does not claim conformance to OGC API - Processes. See <<alignment-processes>> for the exact scope of the alignment.
 
 Routes are represented as a feature collection encoded in GeoJSON according to the <<REM,OGC Route Exchange Model>>.
 

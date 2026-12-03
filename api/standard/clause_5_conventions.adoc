@@ -25,6 +25,10 @@ The following link relation types registered with IANA are used in this document
 * **service-desc**: Identifies service description for the context that is primarily intended for consumption by machines.
 * **service-doc**: Identifies service documentation for the context that is primarily intended for human consumption.
 
+The following link relation type defined by OGC API - Processes - Part 1: Core is used in this document:
+
+* **results**: Points to the result resource of a job, i.e., the route produced by a completed route computation.
+
 The following link relation types registered by the OGC Naming Authority are used in this document:
 
 * **\http://www.opengis.net/def/rel/ogc/1.0/conformance**: Refers to a resource that identifies the specifications that the link’s context conforms to.
@@ -59,11 +63,13 @@ For API definitions that do not conform to the OpenAPI Specification 3.0, the no
 
 The computation of a route is a process that operates on geospatial data, typically including a routing dataset. This standard specifies the OGC API building blocks for routes as API resources. Alternatively, routing can be implemented as a process using the building blocks specified in the <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>> Standard.
 
-OGC API - Routes has been deliberately designed to be compatible with OGC API - Processes, and can be viewed as a profile of OGC API - Processes for routing: a Route Definition object submitted in an HTTP POST request to the Routes resource (path `/routes`) is also a valid process execution request. The same request payload can therefore be used interchangeably against an OGC API - Routes implementation or against a generic OGC API - Processes implementation that exposes routing as a process.
+OGC API - Routes has been deliberately designed to be compatible with OGC API - Processes: the Route Definition object submitted in an HTTP POST request to the Routes resource (path `/routes`) is envelope-compatible with a process execution request body. The same request body can therefore also be submitted to a generic OGC API - Processes implementation that exposes routing as a process.
+
+This compatibility applies to the request body only. The request endpoint is `/routes`, not a Processes execution endpoint; the result is a route in the Route Exchange Model, not a Processes outputs document; and this Standard does not claim conformance to OGC API - Processes. The alignment is summarised in clause 7 (`Alignment with OGC API - Processes`).
 
 This compatibility requires two wrappers in the Route Definition object that the Routes API alone would not need:
 
 * an extra "inputs" member that contains the route definition;
-* extra "value" members in the waypoints, mode, spatial constraints and temporal constraints objects.
+* extra "value" members in the waypoints, mode, spatialConstraint and temporalConstraint objects.
 
 In addition, the Requirements Class "Job Control" reuses the execution model of OGC API - Processes for asynchronous route computations, including the `Prefer: respond-async` header (RFC 7240) and status documents.
