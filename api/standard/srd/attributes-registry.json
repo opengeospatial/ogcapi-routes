@@ -275,7 +275,8 @@
         "type": "string",
         "enum": [
           "straight",
-          "turn",
+          "turn right",
+          "turn left",
           "loiter",
           "ascent",
           "descent"
@@ -538,7 +539,7 @@
     {
       "id": "hRestrict",
       "name": "Height restriction",
-      "definition": "Allowed altitude range over entire route.",
+      "definition": "Allowed height or altitude limit or range over entire route or segment.",
       "scope": [
         "route"
       ],

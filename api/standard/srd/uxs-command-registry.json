@@ -1183,9 +1183,9 @@
       ]
     },
     {
-      "id": "vehicle.return-to-home",
-      "uri": "http://www.opengis.net/def/uxs-command/vehicle.return-to-home",
-      "title": "Return to home",
+      "id": "vehicle.return-to-base",
+      "uri": "http://www.opengis.net/def/uxs-command/vehicle.return-to-base",
+      "title": "Return to base",
       "group": "Navigation",
       "description": "Return to a recovery point and perform a final action.",
       "applicability": {
@@ -1204,8 +1204,8 @@
       },
       "parametersSchema": {
         "type": "DataRecord",
-        "label": "Return to home",
-        "definition": "http://www.opengis.net/def/uxs-command/vehicle.return-to-home",
+        "label": "Return to base",
+        "definition": "http://www.opengis.net/def/uxs-command/vehicle.return-to-base",
         "fields": [
           {
             "name": "destination",
