@@ -17,7 +17,7 @@ attribute catalog::
 discoverable collection of attribute definitions published by a routing API at the path `/attributes` that enables clients to interpret route component properties without relying on implementation-specific documentation
 
 contingency::
-predefined fallback plan associated with a route that is executed when one of its trigger conditions occurs, for example "reroute", "abort_mission" or "return_to_base"
+predefined fallback plan associated with a route that is executed when one of its trigger conditions occurs, for example "reroute", "abort" or "return-to-base"
 
 NOTE: Contingencies are part of the route representation created by the server, not of the route definition submitted by the client.
 
@@ -62,7 +62,7 @@ sequence of connected segments providing directions to travel between specific w
 NOTE: This definition does not use the definition from ISO 19134:2007 because of use of terms such as "links" and "network".
 
 route definition::
-set of input parameters provided by the client to request the computation of a new route, including at least the waypoints, and optionally a name, a mode, actions, attributes and constraints
+set of input parameters provided by the client to request the computation of a new route, including at least the waypoints, and optionally a name, a mode and constraints
 
 segment (route segment)::
 contiguous part of a route between two consecutive decision points, represented as a feature (featureType "segment") with its own geometry, actions and attributes
@@ -72,6 +72,8 @@ geographic area, expressed as a GeoJSON MultiPolygon, that the computed route sh
 
 status document::
 JSON document returned by a routing API reporting the state of a route computation, with a `status` selected from "accepted", "running", "successful", "failed" or "dismissed"
+
+NOTE: The status document is the resource at `/jobs/{jobID}` and does not depend on the 'Manage routes' requirements class. The body returned by a DELETE on `/routes/{routeID}` is a separate document, the *route deletion acknowledgement*, and is not a status document.
 
 temporal constraint::
 time-based restriction on a route, specified as a RFC 3339 date-time time point and a type of "noEarlierThan", "noLaterThan" or "interval"

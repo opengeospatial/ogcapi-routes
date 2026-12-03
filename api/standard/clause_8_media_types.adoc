@@ -2,6 +2,6 @@
 
 For the media types of routes according to the Route Exchange Model, see <<REM>>.
 
-For all other resources, `application/json` applies for JSON documents and `text/html` for HTML documents.
+For all other resources, `application/json` applies for JSON documents and `text/html` for HTML documents. In addition, the schema resources of a mode (`/modes/{modeID}`), an action (`/actions/{actionID}`) and a contingency (`/contingencies/{contingencyID}`) may also be served as `application/x-yaml`.
 
-Error responses are encoded as problem details documents (`application/problem+json`) according to <<rfc9457,RFC 9457>>.
+Error responses are encoded as problem details documents (`application/problem+json`) according to <<rfc9457,RFC 9457>>, as required in `/req/core/error-body`.
