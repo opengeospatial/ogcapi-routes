@@ -6,13 +6,20 @@
 This clause specifies the API building blocks for a Web API for Routing based on the <<OGCWebAPIGuidelines,OGC Web API Guidelines>>, <<CommonCore,OGC API Common>> and the <<REM,OGC Route Exchange Model>>. The API building blocks are specified in the following requirements/conformance classes:
 
 * Minimal routing capability:
-** **Core**: Routing based on start/end point.
-* Additional API capabilities:
+** **Core**: Routing based on start and end point.
+* Management of routes on the server:
 ** **Manage routes**: Store, fetch and delete routes stored on the server.
 * Additional routing parameters:
-** **Mode**: Specify the type of transport when computing the route.
 ** **Intermediate waypoints**: Pass through additional points along the route.
-** **Spatial constraints**: Specify spatial constrains and restrictions, optionally also with a time-based constraint.
+** **Mode**: Specify the type of transport when computing the route.
+** **Spatial constraints**: Specify spatial constraints and restrictions for the route.
+** **Temporal constraints**: Specify a time at which the route is expected to be travelled.
+* Additional route representation content:
+** **Actions**: Actions that a vehicle, sensor, camera, gimbal or payload executes along the route.
+** **Attributes**: Catalog of the attributes that describe route, segment and overview components.
+** **Contingencies**: Actions triggered when a condition occurs during the traversal of the route.
+* Asynchronous execution:
+** **Job Control**: Asynchronous execution of route computations with the job model of OGC API - Processes.
 
 The API building blocks support the resources and operations listed in <<tldr>>.
 
@@ -25,19 +32,24 @@ The API building blocks support the resources and operations listed in <<tldr>>.
 |Conformance declaration |`/conformance` |GET |n/a |`application/json` |<<conformance_declaration>>
 .2+|Routes .2+|`/routes` |POST |`application/json` |`application/geo+json` |<<compute_route>>
 |GET |n/a |`application/json` |<<get_routes>>
-.2+|Route .2+|`/routes/{routeId}` |GET |n/a |`application/geo+json` |<<get_route>>
+.2+|Route .2+|`/routes/{routeID}` |GET |n/a |`application/geo+json` |<<get_route>>
 |DELETE |n/a |n/a |<<delete_route>>
-|Route definition |`/routes/{routeId}/definition` |GET |n/a |`application/json` |<<get_route_definition>>
+|Route definition |`/routes/{routeID}/definition` |GET |n/a |`application/json` |<<get_route_definition>>
 |Modes |`/modes` |GET |n/a |`application/json` |<<get_list_of_modes>>
-|Mode |`/modes/{modeId}` |GET |n/a |`application/json` |<<get_mode_schema>>
+|Mode |`/modes/{modeID}` |GET |n/a |`application/json` or `application/x-yaml` |<<get_mode_schema>>
 |Actions |`/actions` |GET |n/a |`application/json` |<<get_list_of_actions>>
-|Action |`/actions/{actionId}` |GET |n/a |`application/json` |<<get_action_schema>>
+|Action |`/actions/{actionID}` |GET |n/a |`application/json` or `application/x-yaml` |<<get_action_schema>>
+|Attributes |`/attributes` |GET |n/a |`application/json` |<<get_attribute_catalog>>
+|Attribute |`/attributes/{attributeID}` |GET |n/a |`application/json` |<<get_attribute>>
+|Contingencies |`/contingencies` |GET |n/a |`application/json` |<<fetch_contingencies>>
+|Contingency |`/contingencies/{contingencyID}` |GET |n/a |`application/json` or `application/x-yaml` |<<get_contingency_schema>>
+|Jobs |`/jobs` |GET |n/a |`application/json` |<<list_jobs>>
+|Job |`/jobs/{jobID}` |GET |n/a |`application/json` |<<get_job_status>>
+|Job results |`/jobs/{jobID}/results` |GET |n/a |`application/geo+json` |<<get_job_results>>
 
 !===
 
-The first three operations are available in the 'Core' requirements class.  All routing
-APIs implementing this Standard will support them. The following five operations are implemented by routing APIs implementing the
-'Manage routes' requirements class.
+The operations on `/routes` and `/routes/{routeID}` marked as 'Core' are implemented by all routing APIs implementing this Standard. The 'Manage routes' requirements class adds the operation that lists the stored routes, the operation that returns the definition of a route and the DELETE operation. The operations on `/modes`, `/actions`, `/attributes`, `/contingencies` and `/jobs` are specified by the requirements class of the same name, and each of these classes is optional: a server declares the classes it implements in its conformance declaration.
 
 [[rc_core]]
 === Requirements Class "Core"
@@ -235,7 +247,7 @@ Additional members in the route definition can be ignored.
 
 NOTE: The route definition is limited to the inputs of the route computation: an optional `name`, the `waypoints`, an optional `mode`, and optional spatial and temporal constraints. Actions and contingencies are not members of the route definition. They are created by the server and appear only in the route representation returned by the server, which is based on the <<REM,OGC Route Exchange Model>> (see <<rc_actions>> and <<rc_contingencies>>).
 
-NOTE: The route definition object is also a valid process execution request according to the <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>> Standard, so the same payload can be sent either to this API or to a generic OGC API - Processes implementation that exposes routing as a process. This alignment is the only reason the payload includes the "inputs" member and the "value" members, which would otherwise be unnecessary; see <<alignment-processes,Alignment with OGC API - Processes>>.
+NOTE: The route definition is wrapped in `inputs` members and its inputs in `value` members because the resulting request body can also be submitted to a generic implementation of <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>> that exposes routing as a process: the members of `inputs` are then the process inputs of that implementation. This envelope compatibility concerns the request body only. The routing endpoint itself is `/routes`, not a Processes execution endpoint, and the job, status and result resources of this Standard are specified by the requirements classes in this document; see <<alignment-processes,Alignment with OGC API - Processes>>.
 
 [[req_core_compute-route-success]]
 [width="90%",cols="2,6a"]
@@ -261,7 +273,7 @@ This requirements class only specifies requirements for the synchronous executio
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/core/error*
-^|A |If the request does not conform to the requirements `/req/core/compute-route-op` and `/req/core/conformance-values` (e.g., the route definition is not schema valid, the waypoints coordinates are invalid, or the mode value is invalid) a response with status code `400` SHALL be returned.
+^|A |If the request does not conform to the requirements `/req/core/compute-route-op` or `/req/mode/input` (e.g., the route definition is not schema valid, the waypoints coordinates are invalid, or the mode value is invalid) a response with status code `400` SHALL be returned.
 ^|B |If the request is valid, but the server is not able to process the request (e.g., the server has insufficient route network data for the request), a response with status code `422` SHALL be returned.
 |===
 
@@ -300,6 +312,8 @@ in Washington, D.C.
 [[example_route]]
 .The route response:
 =================
+The segments below show that attribute population varies with the available data; not every attribute is present on every segment.
+
 [source,JSON]
 ----
 {
@@ -308,7 +322,6 @@ in Washington, D.C.
   "features": [
     {
       "type": "Feature",
-      "id": 1,
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -325,13 +338,18 @@ in Washington, D.C.
       },
       "properties": {
         "featureType": "overview",
+        "id": "1",
         "length": 8213,
-        "duration_s": 483
+        "attributes": [
+          {
+            "attributeId": "totalDur",
+            "value": 483
+          }
+        ]
       }
     },
     {
       "type": "Feature",
-      "id": 2,
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -340,12 +358,12 @@ in Washington, D.C.
         ]
       },
       "properties": {
-        "featureType": "start"
+        "featureType": "start",
+        "id": "2"
       }
     },
     {
       "type": "Feature",
-      "id": 3,
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -355,19 +373,41 @@ in Washington, D.C.
       },
       "properties": {
         "featureType": "segment",
+        "id": "3",
         "length": 3314,
-        "duration_s": 213,
-        "instruction": "turn right",
-        "roadName": "George Washington Memorial Pkwy",
-        "maxHeight": 4.5,
-        "speedLimit": 55,
-        "speedLimitUnit": "mph"
+        "attributes": [
+          {
+            "attributeId": "maxSpeed",
+            "value": {
+              "amount": 30,
+              "unit": "mph"
+            }
+          },
+          {
+            "attributeId": "segDur",
+            "value": 213
+          },
+          {
+            "attributeId": "hRestrict",
+            "value": {
+              "amount": 4.5,
+              "unit": "m"
+            }
+          },
+          {
+            "attributeId": "segType",
+            "value": "turn right"
+          },
+          {
+            "attributeId": "segName",
+            "value": "George Washington Memorial Pkwy"
+          }
+        ]
       }
     },
     ...,
     {
       "type": "Feature",
-      "id": 17,
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -377,16 +417,29 @@ in Washington, D.C.
       },
       "properties": {
         "featureType": "segment",
+        "id": "17",
         "length": 517,
-        "duration_s": 73,
-        "roadName": "First Street",
-        "speedLimit": 35,
-        "speedLimitUnit": "mph"
+        "attributes": [
+          {
+            "attributeId": "maxSpeed",
+            "value": {
+              "amount": 35,
+              "unit": "mph"
+            }
+          },
+          {
+            "attributeId": "segDur",
+            "value": 73
+          },
+          {
+            "attributeId": "segName",
+            "value": "First Street"
+          }
+        ]
       }
     },
     {
       "type": "Feature",
-      "id": 18,
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -395,7 +448,8 @@ in Washington, D.C.
         ]
       },
       "properties": {
-        "featureType": "end"
+        "featureType": "end",
+        "id": "18"
       }
     }
   ]
@@ -701,14 +755,14 @@ Following the `next` link returns the second and last page, which has no `next` 
 [[get_route]]
 ===== Fetch a route
 
-This operation returns the route with id `routeId`. The route content is
+This operation returns the route with id `routeID`. The route content is
 described by the "Route Exchange Model".
 
 [[req_manage-routes_get-route-op]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/manage-routes/get-route-op*
-^|A |The server SHALL support the HTTP GET operation at the path `/routes/{routeId}`
+^|A |The server SHALL support the HTTP GET operation at the path `/routes/{routeID}`
 for each route referenced from the Routes resource at `/routes`.
 |===
 
@@ -724,13 +778,13 @@ See <<example_route>> for an example of a route.
 [[delete_route]]
 ===== Delete a route
 
-This operation deletes a route with identifier `routeId`.
+This operation deletes a route with identifier `routeID`.
 If the route is still in processing, the routing process is canceled.
 [[req_manage-routes_delete-route-op]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/manage-routes/delete-route-op*
-^|A |The server SHALL support the HTTP DELETE operation at the path `/routes/{routeId}` for each route referenced from the Routes resource at `/routes`.
+^|A |The server SHALL support the HTTP DELETE operation at the path `/routes/{routeID}` for each route referenced from the Routes resource at `/routes`.
 |===
 
 [[req_manage-routes_delete-route-success]]
@@ -739,7 +793,7 @@ If the route is still in processing, the routing process is canceled.
 ^|*Requirement {counter:req-id}* |*/req/manage-routes/delete-route-success*
 ^|A |A successful execution of the operation SHALL be reported as a response with a HTTP status code `200` with a status document in the response body.
 ^|B |The status document SHALL include at least the following properties:
-** `routeId`: a unique identifier for the route
+** `routeID`: a unique identifier for the route
 ** `type`: SHALL be "route"
 ** `status`: SHALL be "dismissed"
 ** `message`: a human-readable message describing the result
@@ -762,8 +816,10 @@ The behavior depends on the state of the route:
 |Unexpected server failure |The server encounters an unexpected error. |500 Internal Server Error with problem details (RFC 9457)
 |===
 
-After a successful DELETE, a GET request to `/routes/{routeId}` returns `404 Not Found`.
+After a successful DELETE, a GET request to `/routes/{routeID}` returns `404 Not Found`.
 A repeated DELETE on the same route returns `404 Not Found`.
+
+NOTE: Because the identifier of a job and of the route it produces are identical (see `/req/job-control/status`), a DELETE on `/routes/{routeID}` also dismisses the corresponding job and returns the status document with `status` set to "dismissed" while the computation was still in progress. Cancellation is therefore expressed on the route resource even though the job resources are specified by the 'Job Control' requirements class.
 
 [[example_delete_route]]
 .Example: DELETE request for a running calculation
@@ -779,7 +835,7 @@ HTTP/1.1 200 OK
 Content-Type: application/json
 
 {
-  "routeId": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
+  "routeID": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
   "type": "route",
   "status": "dismissed",
   "message": "Route calculation cancelled",
@@ -820,13 +876,13 @@ Content-Type: application/problem+json
 [[get_route_definition]]
 ===== Fetch the definition of a route
 
-This operation returns the input parameters used to create the route with id `routeId`.
+This operation returns the input parameters used to create the route with id `routeID`.
 
 [[req_manage-routes_route-definition-op]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/manage-routes/route-definition-op*
-^|A |The server SHALL support the HTTP GET operation at the path `/routes/{routeId}/definition` for each route referenced from the Routes resource at `/routes`.
+^|A |The server SHALL support the HTTP GET operation at the path `/routes/{routeID}/definition` for each route referenced from the Routes resource at `/routes`.
 |===
 
 [[req_manage-routes_route-definition-success]]
@@ -840,8 +896,7 @@ This operation returns the input parameters used to create the route with id `ro
 [[rc_intermediate-waypoints]]
 === Requirements Class "Intermediate waypoints"
 
-The client can specify additional waypoints along the route between the start location and the end location to consider
-when computing the route.
+The client can specify the intermediate waypoints along the route, in addition to the start and end locations, to control the path followed when computing the route.
 
 [cols="1,4",width="90%"]
 |===
@@ -855,19 +910,15 @@ when computing the route.
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/intermediate-waypoints/input*
-^|A |The server SHALL support arbitrary number points in the member with the
-name "waypoints" in the route definition in a HTTP POST request to the
-path `/routes`.
+^|A |The server SHALL support a member at the JSON Pointer `/inputs/waypoints/value/coordinates` whose value is an array of two or more positions, as specified in `/req/core/compute-route-op`, in the route definition in a HTTP POST request to the path `/routes`, and SHALL interpret the first position as the start location, the last position as the end location and all positions in between as intermediate waypoints to be traversed in the order in which they are provided.
 |===
 
 [[req_intermediate-waypoints_success]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/intermediate-waypoints/success*
-^|A |The computed route SHALL pass through all waypoints in the order
-in which they have been provided. "Pass through" means that the route
-overview line string geometry passes through the position or a position
-on the route network that is close to the waypoint.
+^|A |The computed route SHALL pass through all waypoints provided at `/inputs/waypoints/value/coordinates` in the order in which they have been provided, that is, the first position is the start location, the last position is the end location and the positions in between are intermediate waypoints.
+^|B |"Pass through" means that the route overview line string geometry passes through the position or a position on the route network that is close to the waypoint.
 |===
 
 [[rc_modes]]
@@ -906,7 +957,7 @@ oneOf:
             type: string
 ----
 ^|B |In the object form, the `id` member of the `value` member SHALL match the `id` of a mode listed in the Modes resource at `/modes`. A string value is a shorthand for the object form `{ "value": { "id": <string> } }`.
-^|C |Members of the `value` member other than `id` are mode-specific parameters. If the server serves a schema for the mode at `/modes/{modeId}`, the server SHALL validate these parameters against that schema, and a request with parameters that do not validate SHALL be reported as a response with status code `400`.
+^|C |Members of the `value` member other than `id` are mode-specific parameters. If the server serves a schema for the mode at `/modes/{modeID}`, the server SHALL validate these parameters against that schema, and a request with parameters that do not validate SHALL be reported as a response with status code `400`.
 |===
 
 [[example_route_definition_mode]]
@@ -992,10 +1043,10 @@ The following is an example request that selects the mode `survey` and specifies
 
 This operation fetches the list of available modes offered by the server. The list of modes should have at least one element.
 
-[[req_mode_list-modes]]
+[[req_modes_list-modes]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/list-modes*
+^|*Requirement {counter:req-id}* |*/req/modes/list-modes*
 ^|A |The server SHALL support the HTTP GET operation at the path `/modes`.
 ^|B |The content of that response SHALL be based upon the following OpenAPI 3.0 schema::
 
@@ -1013,7 +1064,11 @@ items:
       type: string
       minLength: 1
       description: Human-readable description of the mode, used for informational purposes
-    supported_regions:
+    title:
+      type: string
+      minLength: 1
+      description: Human-readable title of the mode, used for informational purposes
+    supportedRegions:
       type: array
       description: Areas where requests using this mode are supported
       items:
@@ -1040,12 +1095,13 @@ items:
       description: The domain(s) in which this mode operates
     jobControlOptions:
       type: array
-      description: Execution modes supported for route computation
+      minItems: 1
+      uniqueItems: true
       items:
         type: string
         enum: ["sync-execute", "async-execute"]
       default: ["sync-execute"]
-      description: If omitted, clients assume ["sync-execute"]
+      description: Execution modes supported for route computation. If omitted, clients assume ["sync-execute"]
   required: ["id", "description", "domain"]
   additionalProperties: true
 ----
@@ -1080,7 +1136,7 @@ The following are some examples of the list of modes of a routing API that imple
   {
     "id": "drone",
     "description": "Routing for unmanned aerial vehicles",
-    "supported_regions": [
+    "supportedRegions": [
       {
         "bbox": [-123.5, 37.7, -122.3, 38.1],
         "description": "San Francisco Bay Area"
@@ -1104,7 +1160,7 @@ The following are some examples of the list of modes of a routing API that imple
   {
     "id": "drone",
     "description": "Routing for unmanned aerial vehicles",
-    "supported_regions": [
+    "supportedRegions": [
       {
         "bbox": [-123.5, 37.7, -122.3, 38.1],
         "description": "San Francisco Bay Area"
@@ -1118,7 +1174,7 @@ The following are some examples of the list of modes of a routing API that imple
   {
     "id": "bike",
     "description": "Cycling routes in urban and rural areas",
-    "supported_regions": [
+    "supportedRegions": [
       {
         "bbox": [2.3, 48.8, 2.5, 49.0],
         "description": "Paris Metropolitan Area"
@@ -1141,20 +1197,20 @@ The following are some examples of the list of modes of a routing API that imple
 [[get_mode_schema]]
 ===== Fetch the schema of a mode
 
-This operation returns the schema of the mode with id `modeId`.
+This operation returns the schema of the mode with id `modeID`.
 
-[[req_mode-get-mode-schema]]
+[[req_modes_get-mode-schema]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/get-mode-schema*
-^|A |The server SHALL support the HTTP GET operation at the path `/modes/{modeId}`
+^|*Requirement {counter:req-id}* |*/req/modes/get-mode-schema*
+^|A |The server SHALL support the HTTP GET operation at the path `/modes/{modeID}`
 for each mode referenced from the Modes resource at `/modes`.
 |===
 
-[[req_mode-get-mode-schema-success]]
+[[req_modes_get-mode-schema-success]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/get-mode-schema-success*
+^|*Requirement {counter:req-id}* |*/req/modes/get-mode-schema-success*
 ^|A |A successful execution of the operation SHALL be reported as a response with a HTTP status code `200`.
 ^|B |The content of that response SHALL be an OpenAPI 3.0 compatible schema that validates the mode-specific parameters, that is, the members of the `value` member of the object form of `/inputs/mode` other than `id`.
 |===
@@ -1283,6 +1339,10 @@ The following is an example of modes supported in an implementation, together wi
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "properties": {
+    "id": {
+      "type": "string",
+      "enum": ["survey"]
+    },
     "angle": {
       "description": "sensor angle",
       "maximum": 120,
@@ -1318,6 +1378,7 @@ The following is an example of modes supported in an implementation, together wi
     }
   },
   "required": [
+    "id",
     "resolution",
     "angle"
   ],
@@ -1347,10 +1408,10 @@ This requirements class specifies how a server declares the actions that it supp
 
 This operation fetches the list of available actions offered by the server.
 
-[[req_actions-list-actions]]
+[[req_actions_list-actions]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/list-actions*
+^|*Requirement {counter:req-id}* |*/req/actions/list-actions*
 ^|A |The server SHALL support the HTTP GET operation at the path `/actions`.
 ^|B |The content of that response SHALL be based upon the following OpenAPI 3.0 schema::
 
@@ -1360,8 +1421,6 @@ type: array
 items:
   type: string
 ----
-^|C |The server SHALL support the HTTP GET operation at the path `/actions/{actionId}` for each available action.
-^|D |The content of that response SHALL be an object describing the schema of the action. The definition of the schema is outside the scope of the API.
 |===
 
 [[rec_action_names]]
@@ -1383,7 +1442,7 @@ items:
 |vehicle.orbit |Orbit a point |Circle around a centre point. |Seconds |All
 |vehicle.set-heading |Set heading |Rotate to a heading (yaw in place, or turn on the spot for a ground vehicle). |N/A |All
 |vehicle.move-relative |Move relative to current position |Move a given distance along a bearing (drive forward, back up, sidestep, climb). |N/A |All
-|vehicle.return-to-home |Return to home |Return to a recovery point and perform a final action. |N/A |All
+|vehicle.return-to-base |Return to base |Return to a recovery point and perform a final action. |N/A |All
 |vehicle.stop |Stop |Stop movement and hold the current position. |N/A |All
 |vehicle.set-vertical-position |Set vertical position |Change altitude, height or depth, keeping the horizontal position. |N/A |UAV/UUV/USV
 |vehicle.takeoff |Take off |Take off and climb to a height. |N/A |UAV
@@ -1521,7 +1580,7 @@ Response of HTTP GET operation at the path `/actions`.
 ----
 [
   "vehicle.land",
-  "vehicle.loiter"
+  "vehicle.orbit"
 ]
 ----
 =================
@@ -1532,22 +1591,23 @@ Response of HTTP GET operation at the path `/actions`.
 [[get_action_schema]]
 ===== Fetch the schema of an action
 
-This operation returns the schema of the action with id `actionId`.
+This operation returns the schema of the action with id `actionID`.
 
-[[req_action-get-action-schema]]
+[[req_actions_get-action-schema]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/get-action-schema*
-^|A |The server SHALL support the HTTP GET operation at the path `/actions/{actionId}`
+^|*Requirement {counter:req-id}* |*/req/actions/get-action-schema*
+^|A |The server SHALL support the HTTP GET operation at the path `/actions/{actionID}`
 for each action referenced from the Actions resource at `/actions`.
 |===
 
-[[req_action-get-action-schema-success]]
+[[req_actions_get-action-schema-success]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/get-action-schema-success*
+^|*Requirement {counter:req-id}* |*/req/actions/get-action-schema-success*
 ^|A |A successful execution of the operation SHALL be reported as a response with a HTTP status code `200`.
-^|B |The content of that response SHALL be an OpenAPI 3.0 compatible schema.
+^|B |The content of that response SHALL be a schema that describes the action, encoded as `application/json` or `application/x-yaml`. The definition of the schema is outside the scope of the API.
+^|C |If `actionID` does not identify an action listed at `/actions`, the server SHALL respond with HTTP status code `404`.
 |===
 
 The following is an example of the specific schemas of actions listed in <<example_actions>>.
@@ -1624,7 +1684,10 @@ Encoding of a valid land action
   "params": {
     "point": {
       "type": "Point",
-      "coordinates": [34.0522, -118.2437]
+      "coordinates": [
+        -118.2437, 
+        34.0522
+      ]
     }
   }
 }
@@ -1634,15 +1697,15 @@ Encoding of a valid land action
 [[example_action_loiter]]
 .Schema of action loiter
 
-Response of HTTP GET operation at the path `/actions/vehicle.loiter`.
+Response of HTTP GET operation at the path `/actions/vehicle.orbit`.
 
 =================
 [source,JSON]
 ----
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schemas/loiter.schema.json",
-  "title": "vehicle.loiter",
+  "$id": "https://example.com/schemas/orbit.schema.json",
+  "title": "vehicle.orbit",
   "allOf": [
     {
       "$ref": "https://example.com/schemas/action.schema.json"
@@ -1653,7 +1716,7 @@ Response of HTTP GET operation at the path `/actions/vehicle.loiter`.
       "properties": {
         "actionType": {
           "type": "string",
-          "const": "vehicle.loiter"
+          "const": "vehicle.orbit"
         },
         "params": {
           "type": "object",
@@ -1700,7 +1763,7 @@ Encoding of a valid loiter action
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "description": "Loiter over the west ridge for 10 minutes",
-  "actionType": "vehicle.loiter",
+  "actionType": "vehicle.orbit",
   "params": {
     "radius": 250,
     "altitude": 100,
@@ -1724,7 +1787,7 @@ Action instances are created by the server (see <<rc_actions>>) and appear in th
 |===
 ^|*Requirement {counter:req-id}* |*/req/actions/encoding*
 ^|A |An action instance in a route representation SHALL include an `actionType` member whose value is the identifier of an action listed in the Actions resource at `/actions`.
-^|B |An action instance SHALL include a `params` member. The value of `params` SHALL validate against the schema served for the action at `/actions/{actionId}`.
+^|B |An action instance SHALL include a `params` member. The value of `params` SHALL validate against the schema served for the action at `/actions/{actionID}`.
 ^|C |An action instance MAY include an `id` member with an identifier for the instance, a `description` member with human-readable text, a `target` member with a URI that identifies the vehicle, sensor, camera, gimbal or payload the action is executed on, and a `sequence` member with a number that orders the action among the actions of the same target.
 |===
 
@@ -1778,9 +1841,7 @@ The following example is the schema that all action instances reference through 
 
 The Attributes requirements class defines a discoverable catalog of attributes that a Routes API may include in the representation of any route component. It separates the definition of an attribute from the values returned for a particular route component.
 
-An attribute is identified by a stable `attributeId`. Attribute definitions
-declare the parts of a route to which they apply, their value type, and, where
-relevant, their unit of measure or permitted categorical values.
+A catalog at `/attributes` lists the attributes supported by the server as summaries with `id` and `name`; the definition of each attribute is retrieved at `/attributes/{attributeID}` and declares the route components to which it applies, its value type and, where relevant, its unit of measure or permitted categorical values.
 
 [cols="1,4",width="90%"]
 |===
@@ -1796,31 +1857,37 @@ relevant, their unit of measure or permitted categorical values.
 ^|*Requirement {counter:req-id}* |*/req/attributes/catalog*
 ^|A |The server SHALL support the HTTP GET operation at the path `/attributes`.
 ^|B |A successful execution of the operation SHALL be reported with HTTP status code `200`.
-^|C |The content of that response SHALL be a JSON array of attribute definitions.
-^|D |Each attribute definition SHALL include the members `id`, `name`, `definition`, `scope`, and `schema`.
-^|E |The value of `scope` SHALL be a non-empty array whose members are selected from `route` and `segment`.
-^|F |The value `route` SHALL indicate that the attribute may be included in a route overview representation.
-^|G |The value `segment` SHALL indicate that the attribute may be included in a route segment representation.
+^|C |The content of that response SHALL be a JSON array that lists all attributes supported by the server.
+^|D |Each member of the array SHALL be an attribute summary object that includes the members `id` and `name`. Additional members MAY be included; if a summary includes any other member of the attribute definition, its value SHALL be identical to the value in the definition retrieved at `/attributes/{attributeID}`.
+^|E |The value of `id` in an attribute summary SHALL be the identifier of an attribute definition that can be retrieved at the path `/attributes/{attributeID}`.
+^|F |The array MAY be empty if the server supports no attributes.
 |===
 
 [[req_attributes_item]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/attributes/item*
-^|A |The server SHALL support the HTTP GET operation at the path `/attributes/{attributeId}`.
+^|A |The server SHALL support the HTTP GET operation at the path `/attributes/{attributeID}` for each attribute listed in the catalog at `/attributes`.
 ^|B |A successful execution of the operation SHALL be reported with HTTP status code `200`.
-^|C |The content of that response SHALL be an attribute definition from the attribute catalog.
-^|D |If `attributeId` does not identify an attribute in the catalog, the server SHALL respond with HTTP status code `404`.
+^|C |The content of that response SHALL be the attribute definition with the `id` equal to `attributeID`.
+^|D |An attribute definition SHALL include the members `id`, `name`, `definition`, `scope`, and `schema`.
+^|E |The value of `id` SHALL be a string that uniquely identifies the attribute within the server and SHALL be identical to the `id` of the corresponding attribute summary in the catalog.
+^|F |The value of `scope` SHALL be a non-empty array whose members are selected from `route` and `segment`.
+^|G |The value `route` SHALL indicate that the attribute may be included in a route overview representation.
+^|H |The value `segment` SHALL indicate that the attribute may be included in a route segment representation.
+^|I |An attribute definition MAY include a `modes` member as specified in `/req/attributes/modes` and SHALL NOT include members other than those specified in this requirement and in `/req/attributes/modes`.
+^|J |If `attributeID` does not identify an attribute in the catalog, the server SHALL respond with HTTP status code `404`.
 |===
 
 [[req_attributes_values]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/attributes/values*
-^|A |An attribute value included in a route overview or route segment representation SHALL use the `id` of the corresponding attribute definition as its property name.
-^|B |The value SHALL conform to the schema declared for that attribute and, where present, its `unit` member.
+^|A |An attribute value included in a route overview or route segment representation SHALL be encoded as `{attributeId: <id>, value: <value>}`, where `<id>` is the id of the corresponding attribute definition, and SHALL be included in the attributes array of the properties of the route component.
+^|B |The value SHALL conform to the schema declared for that attribute. If the definition declares a fixed unit of measure through a `unit` member, the value SHALL be the number in that unit. If the definition allows more than one unit of measure, the value SHALL be an object with an `amount` member that holds the number and a `unit` member that holds one of the units permitted by the definition. The two encodings SHALL NOT be combined for the same attribute.
 ^|C |A server SHALL NOT include an attribute value in a route overview representation unless `route` is a member of the attribute's `scope`.
 ^|D |A server SHALL NOT include an attribute value in a route segment representation unless `segment` is a member of the attribute's `scope`.
+^|E |The scope member SHALL declare the route components in which an attribute may be populated and SHALL NOT be interpreted as requiring the attribute to be populated in every such component. Attribute population MAY vary between route components, so a route overview MAY carry a subset of the attributes of its segments and two route segments MAY carry different attribute sets.
 |===
 
 [[req_attributes_modes]]
@@ -1839,8 +1906,12 @@ relevant, their unit of measure or permitted categorical values.
 ===== Fetch the attribute catalog
 
 This operation fetches the catalog of attributes that the server supports.
-The catalog enables clients to interpret route components properties
-without relying on implementation-specific documentation.
+The catalog lists each supported attribute as a summary with `id` and `name`;
+the definition of an attribute, which declares the route components to which it
+applies, its value type and, where relevant, its unit of measure or permitted
+categorical values, is retrieved at `/attributes/{attributeID}`. Together, the
+catalog and the attribute definitions enable clients to interpret route
+component properties without relying on implementation-specific documentation.
 
 [source,YAML]
 ----
@@ -1854,16 +1925,24 @@ GET /attributes
 ----
 [
   {
-    "id": "length",
-    "name": "Total length"
-  },
-  {
-    "id": "segLength",
-    "name": "Segment length"
+    "id": "segDur",
+    "name": "Segment duration"
   },
   {
     "id": "surface",
     "name": "Surface type"
+  },
+  {
+    "id": "segType",
+    "name": "Segment type"
+  },
+  {
+    "id": "risk",
+    "name": "Risk level"
+  },
+  {
+    "id": "segEnergy",
+    "name": "Segment energy"
   }
 ]
 ----
@@ -1874,10 +1953,11 @@ GET /attributes
 ===== Fetch an attribute definition
 
 This operation fetches a single attribute definition by its identifier.
+The definition of an attribute is the entry of the attribute listed at `/attributes`.
 
 [source,YAML]
 ----
-GET /attributes/{attributeId}
+GET /attributes/{attributeID}
 ----
 
 [[example_attribute]]
@@ -1886,15 +1966,15 @@ GET /attributes/{attributeId}
 [source,JSON]
 ----
 {
-  "id": "segLength",
-  "name": "Segment length",
-  "definition": "2D length of the segment geometry.",
+  "id": "segDur",
+  "name": "Segment duration",
+  "definition": "Planned duration required to traverse the segment.",
   "scope": ["segment"],
   "schema": {
     "type": "number",
     "minimum": 0
   },
-  "unit": "m"
+  "unit": "s"
 }
 ----
 
@@ -1929,27 +2009,13 @@ GET /attributes/{attributeId}
     "type": "string",
     "enum": [
       "straight",
-      "turn",
+      "turn right",
+      "turn left",
       "loiter",
       "ascent",
       "descent"
     ]
   }
-}
-----
-
-[source,JSON]
-----
-{
-  "id": "segDur",
-  "name": "Segment duration",
-  "definition": "Planned duration required to traverse the segment.",
-  "scope": ["segment"],
-  "schema": {
-    "type": "number",
-    "minimum": 0
-  },
-  "unit": "s"
 }
 ----
 
@@ -1999,30 +2065,52 @@ GET /attributes/{attributeId}
   }
 }
 ----
+
+[source,JSON]
+----
+{
+  "id": "maxSpeed",
+  "name": "Maximum speed",
+  "definition": "Maximum allowed or expected speed on the segment.",
+  "scope": ["segment"],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "amount": {
+        "type": "number",
+        "minimum": 0
+      },
+      "unit": {
+        "type": "string",
+        "enum": ["m/s", "kph", "mph"]
+      }
+    },
+    "required": ["amount", "unit"]
+  }
+}
+----
 =================
 
 [[attributes_in_routes]]
 ==== Use in route representations
 
-Attribute values are returned as entries in the `attributes` array of the applicable route component. Each entry references an attribute defined in the global catalog through its `attributeId` and supplies the value for that particular route component.
+Attribute values are returned as entries in the `attributes` array of the applicable route component. Each entry references an attribute defined in the global catalog through its `attributeID` and supplies the value for that particular route component.
 
-For example, if `segLength`, `surface`, `segType`, `segDur`, `risk`, and `segEnergy` are declared in the attribute catalog, a route segment may include:
+For example, if `surface`, `segType`, `segDur`, `risk`, and `segEnergy` are declared in the attribute catalog, a route segment may include:
 
 [source,JSON]
 ----
 {
   "type": "Feature",
   "geometry": {
-    "type": "LineString",
-    "coordinates": []
+    "type": "Point",
+    "coordinates": [30.5065, 50.4364]
   },
   "properties": {
-    "segId": "d4f6b2e0-83a5-4f81-9d37-4d7f5f5a9c21",
+    "featureType": "segment",
+    "id": "d4f6b2e0-83a5-4f81-9d37-4d7f5f5a9c21",
+    "length": 1240.5,
     "attributes": [
-      {
-        "attributeId": "segLength",
-        "value": 1240.5
-      },
       {
         "attributeId": "surface",
         "value": "paved"
@@ -2051,10 +2139,7 @@ For example, if `segLength`, `surface`, `segType`, `segDur`, `risk`, and `segEne
 }
 ----
 
-The `attributeId` values reference definitions published at `/attributes`; the route segment representation does not redefine their schemas. An empty `attributes` array indicates that no attributes are populated for that route component.
-
-Attribute definitions are published through a global catalog at `/attributes` and can be retrieved individually at `/attributes/{attributeId}``. Each definition declares the route components to which it may apply. Modes may reference supported attribute identifiers, but do not redefine their schemas. An empty attributes array indicates that no attributes are populated for that mode.
-
+The `attributeID` values reference definitions listed in the catalog at `/attributes` and retrieved individually at `/attributes/{attributeID}`; the route segment representation does not redefine their schemas. An empty `attributes` array indicates that no attributes are populated for that route component.
 
 [[recommended_attributes]]
 === Recommended attributes
@@ -2064,21 +2149,26 @@ route segment representations. These attributes are intended to promote
 interoperability across Routes APIs while allowing implementations to define
 additional attributes where needed.
 
-Attributes are discoverable through the global attribute catalog at
-`/attributes` and can be retrieved individually at `/attributes/{attributeId}`.
-Each attribute definition specifies the route components to which it applies
-and defines the schema and unit of measure for its values.
+Attributes are listed in the catalog at `/attributes` and their definitions are
+retrieved at `/attributes/{attributeID}`. Each attribute definition specifies
+the route components to which it applies, the schema for its values and either
+a single unit of measure or the set of permitted units of measure.
 
 Implementations SHOULD support the applicable attributes listed below, but MAY
 omit attributes that are not relevant to their domain, operating environment,
 or route component type. The presence of an attribute in a route
 representation does not imply that it is mandatory for all implementations.
 
+Where the unit of measure column lists a single unit, the attribute value is a
+number in that unit and the attribute definition declares a `unit` member. Where
+the column lists alternatives, the attribute value is an object with `amount`
+and `unit` members, and the units permitted by the definition are those listed.
+
 .Recommended route component attributes
 [cols="1,2,4,2",options="header"]
 !===
 |Short identifier | Attribute name|Definition|Unit of measure
-|`routeId`|Route ID|Unique identifier of the route within the API.|String / UUID
+|`routeID`|Route ID|Unique identifier of the route within the API.|String / UUID
 |`segId`|Segment ID|Unique identifier of the segment within a route.|String / UUID
 |`routeName`|Route name|Human-readable name for the route.|String
 |`segName`|Segment name|Human-readable name for the segment.|String
@@ -2091,24 +2181,22 @@ representation does not imply that it is mandatory for all implementations.
 |`version`|Version|Version tag of the route definition.|String or integer
 |`source`|Source system|Identifier of the planning system or algorithm that generated the route.|String
 |`mission`|Mission ID|External mission identifier the route belongs to.|String
-|`length`|Total length|Full 2D length of the route geometry.|Meters
-|`segLength`|Segment length|2D length of the segment geometry.|Meters
 |`segCumLen`|Cumulative length at segment start|Distance from origin to start of this segment.|Meters
 |`minAlt`|Minimum altitude/depth|Lowest altitude or greatest depth along segment.|Meters (reference defined)
 |`maxAlt`|Maximum altitude/depth|Highest altitude or shallowest depth along segment.|Meters
 |`avgAlt`|Average altitude/depth|Mean altitude or depth over the segment.|Meters
 |`curve`|Horizontal curvature index|Measure of curvature of the segment.|1/m or dimensionless
 |`vProfile`|Vertical profile type|Classification of vertical profile (level, climb, descent).|Categorical string
-|`segType`|Segment type|Role of segment (straight, turn, loiter, ascent, descent, etc.).|Categorical string
+|`segType`|Segment type|Role of segment (straight, turn right, turn left, loiter, ascent, descent, etc.).|Categorical string
 |`startTime`|Planned start time|Planned time when route execution starts.|ISO 8601 datetime
 |`arriveTime`|Planned arrival time|Planned time at final destination.|ISO 8601 datetime
 |`segEntry`|Segment entry time|Planned time when vehicle enters the segment.|ISO 8601 datetime
 |`segExit`|Segment exit time|Planned time when vehicle leaves the segment.|ISO 8601 datetime
 |`segDur`|Segment duration|Planned duration to traverse the segment.|Seconds
 |`totalDur`|Total duration|Planned overall travel time including holds.|Seconds
-|`avgSpeed`|Average speed|Planned mean speed over segment length.|m/s 
-|`maxSpeed`|Maximum speed|Maximum allowed or expected speed on segment.|m/s
-|`minSpeed`|Minimum speed|Minimum allowed speed for safe operation.|m/s
+|`avgSpeed`|Average speed|Planned mean speed over segment length.|m/s / kph / mph
+|`maxSpeed`|Maximum speed|Maximum allowed or expected speed on segment.|m/s / kph / mph
+|`minSpeed`|Minimum speed|Minimum allowed speed for safe operation.|m/s / kph / mph
 |`accel`|Acceleration limit|Maximum allowed linear acceleration magnitude.|m/s²
 |`turnRate`|Turn rate limit|Maximum allowed yaw rate when changing heading.|Degrees/s
 |`loiter`|Hover/loiter duration|Planned duration for hover or loiter.|Seconds
@@ -2117,10 +2205,10 @@ representation does not imply that it is mandatory for all implementations.
 |`vType`|Vehicle type|Specific platform type (quadcopter, AUV, tracked UGV, etc.).|Categorical string
 |`vSize`|Vehicle dimensions|Physical envelope for clearance checks (L, W, H, draft).|Meters
 |`vMass`|Vehicle mass|Total mass at planning time.|Kilograms
-|`hRestrict`|Height restriction|Allowed altitude range over entire route.|Meters
+|`hRestrict`|Height restriction|Allowed height or altitude limit or range over entire route or segment.|Meters
 |`dRestrict`|Depth restriction|Allowed depth band for underwater segments.|Meters below surface
-|`speedMax`|Speed restriction|Route-level maximum allowed speed.|m/s
-|`segLimit`|Segment speed restriction|Segment-level maximum permitted speed.|m/s 
+|`speedMax`|Speed restriction|Route-level maximum allowed speed.|m/s / kph / mph
+|`segLimit`|Segment speed restriction|Segment-level maximum permitted speed.|m/s / kph / mph
 |`maneuver`|Maneuverability requirement|Required maneuvering capability level for the segment.|Categorical string
 |`gnssReq`|GNSS dependency|Indicates if segment assumes GNSS availability.|Boolean
 |`commReq`|Communication requirement|Required communications level for the segment.|Categorical string
@@ -2141,8 +2229,8 @@ representation does not imply that it is mandatory for all implementations.
 |`gnssQual`|GNSS quality|Expected GNSS robustness (good, degraded, denied).|Categorical string
 |`commCov`|Communication coverage|Expected communications quality (continuous, intermittent, none).|Categorical string
 |`energy0`|Initial energy|Energy/fuel level at route start.|Percentage or energy unit
-|`segEnergy`|Segment energy|Estimated energy consumed along segment.|Joules / Wh / percentage
-|`cumEnergy`|Cumulative energy|Total energy consumed up to end of segment.|Joules / Wh / percentage
+|`segEnergy`|Segment energy|Estimated energy consumed along segment.|J / Wh / percentage
+|`cumEnergy`|Cumulative energy|Total energy consumed up to end of segment.|J / Wh / percentage
 |`minEnergy`|Minimum required energy|Minimum energy needed at segment start for safe completion.|Same as energy unit
 |`energyEnd`|Remaining energy|Predicted energy level at route completion.|Percentage or energy unit
 |`payloadMass`|Payload mass|Mass of payload carried.|Kilograms
@@ -2172,10 +2260,10 @@ This requirements class specifies how a server declares the contingencies that i
 
 This operation fetches the list of available contingencies offered by the server.
 
-[[req_core_compute-list-contingencies]]
+[[req_contingencies_list-contingencies]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/core/list-contingencies*
+^|*Requirement {counter:req-id}* |*/req/contingencies/list-contingencies*
 ^|A |The server SHALL support the HTTP GET operation at the path `/contingencies`.
 ^|B |The content of that response SHALL be based upon the following OpenAPI 3.0 schema::
 
@@ -2185,8 +2273,21 @@ type: array
 items:
   type: string
 ----
-^|C |The server SHALL support the HTTP GET operation at the path `/contingencies/{contingencyId}` for each available contingency.
-^|D |The content of that response SHALL be an object describing the schema of the contingency. The definition of the schema is outside the scope of the API.
+|===
+
+[[req_contingencies_get-contingency-schema]]
+
+===== Fetch the schema of a contingency
+
+This operation returns the schema of the contingency with identifier `contingencyID`.
+
+[width="90%",cols="2,6a"]
+|===
+^|*Requirement {counter:req-id}* |*/req/contingencies/get-contingency-schema*
+^|A |The server SHALL support the HTTP GET operation at the path `/contingencies/{contingencyID}` for each contingency listed in the Contingencies resource at `/contingencies`.
+^|B |A successful execution of the operation SHALL be reported with HTTP status code `200`.
+^|C |The content of that response SHALL be an object describing the schema of the contingency. The definition of the schema is outside the scope of the API.
+^|D |If `contingencyID` does not identify a contingency listed at `/contingencies`, the server SHALL respond with HTTP status code `404`.
 |===
 
 The following are some examples of the list of contingencies of a routing API that implements this Standard.
@@ -2201,8 +2302,8 @@ Response of HTTP GET operation at the path `/contingencies`.
 ----
 [
   "reroute",
-  "abort_mission",
-  "return_to_base"
+  "abort",
+  "return-to-base"
 ]
 ----
 =================
@@ -2221,7 +2322,7 @@ Response of HTTP GET operation at the path `/contingencies/reroute`.
   "properties": {
     "condition": {
       "type": "string",
-      "description": "Trigger condition of the contingency, e.g., traffic_jam, communication_loss"
+      "description": "Trigger condition of the contingency, e.g., traffic jam, link lost"
     },
     "timeout_s": {
       "type": "number",
@@ -2286,7 +2387,7 @@ This requirement enables the API request to specify one or more polygons describ
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/spatial-constraints/input*
-^|A |The server SHALL support a member at the JSON Pointer `/inputs/spatial_constraints` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a GeoJSON MultiPolygon, wrapped into a "value" member):
+^|A |The server SHALL support a member at the JSON Pointer `/inputs/spatialConstraints` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a GeoJSON MultiPolygon, wrapped into a "value" member):
 
 [source,YAML]
 ----
@@ -2345,7 +2446,7 @@ in Washington, D.C, that avoids an rectangular area that includes parts of Georg
         ]
       }
     },
-    "spatial_constraints": {
+    "spatialConstraints": {
       "value": {
         "type": "MultiPolygon",
         "coordinates": [
@@ -2396,16 +2497,16 @@ This requirement enable the API request to specify the time of departure or arri
 [cols="1,4",width="90%"]
 |===
 2+|*Requirements Class*
-2+|http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/req/time
+2+|http://www.opengis.net/spec/ogcapi-routes-1/1.0.0-draft.2/req/temporal_constraint
 |Target type |Web API
 |Dependency |<<rc_core>>
 |===
 
-[[req_time_input]]
+[[req_temporal_constraint_input]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/time/input*
-^|A |The server SHALL support a member at the JSON Pointer `/inputs/temporal_constraint` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a time constraint object):
+^|*Requirement {counter:req-id}* |*/req/temporal_constraint/input*
+^|A |The server SHALL support a member at the JSON Pointer `/inputs/temporalConstraint` in the route definition in a HTTP POST request to the path `/routes` based on the following schema (a time constraint object):
 
 [source,YAML]
 ----
@@ -2475,7 +2576,7 @@ in Washington, D.C, that arrives at 6pm local time on February 24th, 2022.
         ]
       }
     },
-    "temporal_constraint": {
+    "temporalConstraint": {
       "value": {
         "id": "TC-001",
         "title": "Earliest departure",
@@ -2488,19 +2589,18 @@ in Washington, D.C, that arrives at 6pm local time on February 24th, 2022.
 ----
 =================
 
-[[req_time_success]]
+[[req_temporal_constraint_success]]
 [width="90%",cols="2,6a"]
 |===
-^|*Requirement {counter:req-id}* |*/req/time/success*
-^|A |All temporal information in the route SHALL be based on the values in the temporal_constraint member.
+^|*Requirement {counter:req-id}* |*/req/temporal_constraint/success*
+^|A |All temporal information in the route SHALL be based on the values in the temporalConstraint member.
 ^|B |The start and end of the route SHALL include the `timestamp` property.
-^|C |The route overview and the segments SHALL include the `duration_s` properties.
 |===
 
 [[rc_job-control]]
 === Requirements Class "Job Control"
 
-This requirement class enables the API to support asynchronous execution of route computation requests using the same execution model as OGC API - Processes.
+This requirements class enables the API to support asynchronous execution of route computation requests. The job control model **aligns with** the execution model of <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>>: the status of a computation is retrieved from a job resource at `/jobs/{jobID}`, the result of a successful computation is retrieved from `/jobs/{jobID}/results`, and a client requests asynchronous execution with the standard `Prefer: respond-async` header. The alignment is deliberate, so that a client that understands the OGC API - Processes job model can monitor and retrieve a route computation without routing-specific knowledge. It extends to the job resource, the status document and the result resource; it does not extend to the request endpoint, which is `/routes` and not a Processes execution endpoint, nor to the result representation, which is a route in the Route Exchange Model rather than a Processes outputs document. See <<alignment-processes,Alignment with OGC API - Processes>>.
 
 [cols="1,4",width="90%"]
 |===
@@ -2519,13 +2619,9 @@ This requirement class enables the API to support asynchronous execution of rout
 ^|B |If the server supports asynchronous execution for the requested mode:
 
 ** The server SHALL respond with status code `201 Created`.
-** The response SHALL include a `Location` header with the URI of the new route computation, which is a direct sub-resource of `/routes`.
+** The response SHALL include a `Location` header with the URI of the new job at `/jobs/{jobID}`.
 ** The response SHALL include a `Preference-Applied: respond-async` header.
-** The response body SHALL be a status document with at least the following properties:
-
-*** `routeId`: a unique identifier for the route computation
-*** `type`: SHALL be "route"
-*** `status`: the current status of the computation (one of: "accepted", "running", "successful", "failed", "dismissed")
+** The response body SHALL be a status document as specified in `/req/job-control/status`.
 
 ^|C |If the server does not support asynchronous execution for the requested mode:
 
@@ -2563,31 +2659,51 @@ Content-Type: application/json
 [source,HTTP]
 ----
 HTTP/1.1 201 Created
-Location: https://example.org/api/routing/v1/routes/6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10
+Location: https://example.org/api/routing/v1/jobs/6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10
 Preference-Applied: respond-async
 Content-Type: application/json
 
 {
-  "routeId": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
-  "type": "route",
-  "status": "accepted"
+  "jobID": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
+  "processID": "compute-route",
+  "type": "process",
+  "status": "accepted",
+  "links": [
+    {
+      "href": "https://example.org/api/routing/v1/jobs/6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
+      "rel": "self",
+      "type": "application/json"
+    }
+  ]
 }
 ----
 ==================
+
+[[get_job_status]]
+===== Fetch the status of a route computation
+
+This operation returns the status document of the route computation with identifier `jobID`. The status document is returned for every value of `status`, including "successful" and "failed"; the route itself is retrieved from the results resource at `/jobs/{jobID}/results`.
 
 [[req_job-control_status]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/job-control/status*
-^|A |The server SHALL support the HTTP GET operation at the path `/routes/{routeId}` to retrieve the status of a route computation.
-^|B |The response to the request SHALL depend on the status of the computation:
+^|A |The server SHALL support the HTTP GET operation at the path `/jobs/{jobID}`.
+^|B |The response SHALL be reported with HTTP status code `200` and SHALL be a status document with content type `application/json` for every value of `status`.
+^|C |The status document SHALL include at least the following properties:
 
-** Calculation in progress (status is "accepted" or "running"): 200 OK with a status document (`application/json`).
-** Calculation complete (status is "successful"): 200 OK with the route (`application/geo+json`).
-** Route does not exist: 404 Not Found with problem details (RFC 9457).
-** Valid request, but no route can be computed: 422 Unprocessable Entity with problem details (RFC 9457).
-** Unexpected server failure: 500 Internal Server Error with problem details (RFC 9457).
+** `jobID`: the identifier of the job, which is the `{jobID}` in `/jobs/{jobID}`
+** `processID`: SHALL be `compute-route`
+** `type`: SHALL be "process"
+** `status`: the current status of the computation (one of: "accepted", "running", "successful", "failed", "dismissed")
+** `links`: an array of links that SHALL include a link with relation `self` to `/jobs/{jobID}` and, if `status` is "successful", a link with relation `results` to `/jobs/{jobID}/results`
+
+^|D |The server SHALL respond with HTTP status code `404` with problem details (RFC 9457) if no job with that identifier exists.
+
+^|E |The `jobID` of a job SHALL be identical to the `routeID` of the route produced by that job, so that the job and the route it produced are addressed by the same identifier.
 |===
+
+NOTE: The identifier unification in row E means that a client holding the `Location` of a job can also address the produced route at `/routes/{routeID}` using the same value. This is what allows the asynchronous and synchronous results to be handled by the same client logic.
 
 [[example_route_status_accepted]]
 .Status document when calculation is in progress
@@ -2595,21 +2711,45 @@ Content-Type: application/json
 [source,JSON]
 ----
 {
-  "routeId": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
-  "type": "route",
-  "status": "running"
+  "jobID": "6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
+  "processID": "compute-route",
+  "type": "process",
+  "status": "running",
+  "links": [
+    {
+      "href": "/jobs/6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10",
+      "rel": "self",
+      "type": "application/json"
+    }
+  ]
 }
 ----
 ==================
 
+[[req_job-control_results]]
+===== Fetch the result of a route computation
+
+This operation returns the route produced by the route computation with identifier `jobID`. The result is available only when the computation has completed successfully; while the computation is in progress or has failed, the resource does not exist.
+
+[width="90%",cols="2,6a"]
+|===
+^|*Requirement {counter:req-id}* |*/req/job-control/results*
+^|A |The server SHALL support the HTTP GET operation at the path `/jobs/{jobID}/results`.
+^|B |If the job has status "successful", the response SHALL be reported with HTTP status code `200` and SHALL conform to the requirement `/req/core/compute-route-success`.
+^|C |If the job has not reached status "successful", the server SHALL respond with HTTP status code `404` with problem details (RFC 9457).
+^|D |The route returned by this operation SHALL be identical to the route returned by a GET request to `/routes/{routeID}`, where `routeID` is the `jobID` of the job.
+|===
+
 [[example_route_status_successful]]
-.Route response when calculation is complete
+.Route response from the results resource of a completed job
 ==================
+Response of HTTP GET operation at the path `/jobs/6d2f0a1e-9b7c-4c1a-8f43-2a5e7b1c9d10/results`.
+
 [source,JSON]
 ----
 {
   "type": "FeatureCollection",
-  "name": "Reagan Airport to Capitol",
+  "name": "Mission to Oakland",
   "features": [
     {
       "type": "Feature",
@@ -2619,39 +2759,61 @@ Content-Type: application/json
       },
       "properties": {
         "featureType": "overview",
+        "id": "1",
         "length": 5000,
-        "duration_s": 300
+        "attributes": [
+          {
+            "attributeId": "totalDur",
+            "value": 483
+          }
+        ]
       }
-    }
+    },
+    ...
   ]
 }
 ----
 ==================
 
+[[list_jobs]]
+===== Fetch the list of jobs
+
+This operation returns the list of route computations known to the server, in the same way that the Routes resource lists the routes stored on the server.
+
+[[req_job-control_jobs-list]]
+[width="90%",cols="2,6a"]
+|===
+^|*Requirement {counter:req-id}* |*/req/job-control/jobs-list*
+^|A |The server SHALL support the HTTP GET operation at the path `/jobs`.
+^|B |A successful execution of the operation SHALL be reported with HTTP status code `200`.
+^|C |The content of that response SHALL be a JSON object with the members `jobs`, `numberMatched`, `numberReturned` and `links`, where `jobs` is an array of status documents as specified in `/req/job-control/status`.
+^|D |The server SHOULD support paged access to the jobs with links to the next page, as specified for the Routes resource in `/req/manage-routes/get-routes-success`.
+|===
+
 [[req_job-control_modes]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Requirement {counter:req-id}* |*/req/job-control/modes*
-
-Each mode supported by the server SHALL include a `jobControlOptions` property in the response from `/modes` and `/modes/{modeId}`.
-
-The `jobControlOptions` property is an array of strings that indicates which execution modes are supported for the route computation. Valid values are:
-* `sync-execute`: Synchronous execution is supported (default if property is omitted)
-* `async-execute`: Asynchronous execution is supported
-
+^|A |Each mode listed in the response to `/modes` SHALL include a `jobControlOptions` member as specified in the schema of `/req/modes/list-modes`.
+^|B |The value of `jobControlOptions` SHALL be a non-empty array whose items are selected from `sync-execute` and `async-execute`, and SHALL NOT contain duplicates.
+^|C |If `jobControlOptions` is omitted for a mode, clients SHALL assume that only `sync-execute` is supported for that mode.
+^|D |A client SHALL be able to request asynchronous execution with `Prefer: respond-async` for a mode if and only if `async-execute` is a member of that mode's `jobControlOptions`.
+^|E |The `jobControlOptions` member SHALL NOT be interpreted as applying to the response to `/modes/{modeID}`, whose content is the mode-specific parameter schema as specified in `/req/modes/get-mode-schema-success`.
 |===
 
 [[example_modes_with_job-control]]
-.Mode response with job control options
+.Mode list with job control options
 ==================
+Response of HTTP GET operation at the path `/modes`.
+
 [source,JSON]
 ----
 [
   {
-    "name": "drone",
+    "id": "drone",
     "description": "Routing for unmanned aerial vehicles",
     "domain": ["air"],
-    "supported_regions": [
+    "supportedRegions": [
       {
         "bbox": [-123.5, 37.7, -122.3, 38.1],
         "description": "San Francisco Bay Area"
@@ -2660,10 +2822,10 @@ The `jobControlOptions` property is an array of strings that indicates which exe
     "jobControlOptions": ["sync-execute", "async-execute"]
   },
   {
-    "name": "car",
+    "id": "car",
     "description": "Car routing",
     "domain": ["ground"],
-    "supported_regions": [
+    "supportedRegions": [
       {
         "bbox": [-123.5, 37.7, -122.3, 38.1],
         "description": "San Francisco Bay Area"
@@ -2672,12 +2834,33 @@ The `jobControlOptions` property is an array of strings that indicates which exe
     "jobControlOptions": ["sync-execute"]
   }
 ]
+
 ----
 ==================
+
+[[alignment-processes]]
+==== Alignment with OGC API - Processes
+
+The job control model of this Standard reuses the execution model of <<OGCAPIProcesses,OGC API - Processes - Part 1: Core>>, and the extent of that reuse is deliberate and bounded. Understanding the boundary helps an implementer decide which parts of a Processes client can be reused unchanged.
+
+The alignment covers the following aspects:
+
+* **Asynchronous execution request.** A client requests asynchronous execution with the header `Prefer: respond-async`, as specified in <<rc_job-control>>, and the server confirms it with `Preference-Applied: respond-async` (see `/req/job-control/async`).
+* **Job resource.** An accepted computation is represented as a job resource at `/jobs/{jobID}`, whose status document uses the members `jobID`, `processID`, `type`, `status` and `links` (see `/req/job-control/status`). The member names, including the uppercase `ID` suffix, follow the OGC API - Processes spelling so that the document can be consumed unchanged.
+* **Result resource.** The result of a successful job is retrieved from `/jobs/{jobID}/results` (see `/req/job-control/results`), following the Processes result resource pattern.
+* **Mode-level declaration.** The supported execution modes are declared per mode through `jobControlOptions` in the Modes resource (see `/req/job-control/modes`).
+
+The alignment does **not** cover the following aspects:
+
+* **Request endpoint.** A route computation is requested at `/routes`, not at a Processes execution endpoint such as `/processes/{processId}/execution`. The route definition is wrapped in `inputs` and `value` members, so the request body can also be submitted to a generic Processes implementation that exposes routing as a process, but this envelope compatibility concerns the request body only.
+* **Result representation.** The result of a route computation is a route encoded according to the Route Exchange Model, returned as `application/geo+json`. It is not a Processes outputs document.
+* **Job collection semantics.** The `/jobs` resource of this Standard lists route computations (see `/req/job-control/jobs-list`); it does not implement the full Processes job collection with its associated filtering semantics.
+
+A server that implements this Standard may therefore be understood as exposing a job model that is *read-compatible* with OGC API - Processes clients, without claiming conformance to a Processes requirements class.
 
 [[rec_time_success]]
 [width="90%",cols="2,6a"]
 |===
 ^|*Recommendation {counter:rec-id}* |*/rec/time/success*
-^|A |The route SHOULD consider the expected traffic situation at the time specified in the temporal_constraint member.
+^|A |The route SHOULD consider the expected traffic situation at the time specified in the temporalConstraint member.
 |===
